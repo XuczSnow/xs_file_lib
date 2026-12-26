@@ -182,6 +182,145 @@ def test_password_share_gating(app_server):
     assert bad.get("success") is False
 
 
+# ---------------- 网页共享 ----------------
+
+def _make_web_share(client, token, path, share_type="folder", password="",
+                    filename="index.html", content="<h1>hello</h1>"):
+    """创建 web 模式共享，path 为相对 UPLOAD_DIR 的路径。"""
+    import utils.storage as storage
+    up = storage.UPLOAD_DIR
+    if share_type == "folder":
+        os.makedirs(os.path.join(up, path), exist_ok=True)
+        with open(os.path.join(up, path, filename), "wb") as f:
+            f.write(content.encode())
+    else:
+        os.makedirs(os.path.dirname(os.path.join(up, path)) or up, exist_ok=True)
+        with open(os.path.join(up, path), "wb") as f:
+            f.write(content.encode())
+    data = {"filepath": path, "share_type": share_type,
+            "share_mode": "web", "days": 1}
+    if password:
+        data["password"] = password
+    r = client.post("/api/share", data=data, headers=_auth(token)).json()
+    assert r.get("success"), r
+    return r["share_id"]
+
+
+def test_web_share_directory(app_server):
+    """目录 web 共享：返回目录 index.html。"""
+    client, _ = app_server
+    token = _login(client)
+    sid = _make_web_share(client, token, "webdir")
+    r = client.get("/api/share-web/" + sid)
+    assert r.status_code == 200
+    assert "hello" in r.text
+
+
+def test_web_share_file(app_server):
+    """单文件 web 共享：直接返回该 HTML 文件。"""
+    client, _ = app_server
+    token = _login(client)
+    sid = _make_web_share(client, token, "webpage.html",
+                          share_type="file", content="<p>hi</p>")
+    r = client.get("/api/share-web/" + sid)
+    assert r.status_code == 200
+    assert "<p>hi</p>" in r.text
+
+
+def test_web_share_no_index(app_server):
+    """目录 web 共享但无 index.html → 404 JSON。"""
+    client, _ = app_server
+    token = _login(client)
+    # 创建目录但不放 index.html（用空 filename 建目录）
+    import utils.storage as storage
+    os.makedirs(os.path.join(storage.UPLOAD_DIR, "webempty"), exist_ok=True)
+    sid = client.post("/api/share",
+                      data={"filepath": "webempty", "share_type": "folder",
+                            "share_mode": "web", "days": 1},
+                      headers=_auth(token)).json()["share_id"]
+    r = client.get("/api/share-web/" + sid)
+    assert r.status_code == 404
+    assert r.json().get("success") is False
+
+
+def test_web_share_password(app_server):
+    """web 共享设密码：无 access 拒绝，share-check 签发 access 后放行。"""
+    client, _ = app_server
+    token = _login(client)
+    sid = _make_web_share(client, token, "webpw", password="pw123")
+    # 无 access
+    r = client.get("/api/share-web/" + sid)
+    assert r.status_code == 403
+    # 错误密码
+    bad = client.post("/api/share-check",
+                      data={"share_id": sid, "password": "wrong"}).json()
+    assert bad.get("success") is False
+    # 正确密码签发 access
+    chk = client.post("/api/share-check",
+                      data={"share_id": sid, "password": "pw123"}).json()
+    assert chk.get("access_token")
+    ok = client.get("/api/share-web/" + sid + "?access=" + chk["access_token"])
+    assert ok.status_code == 200
+    assert "hello" in ok.text
+
+
+def test_share_web_page_direct(app_server):
+    """/share/web/{id} 直达页：验证后浏览器直接打开（非 iframe）。"""
+    client, _ = app_server
+    token = _login(client)
+    sid = _make_web_share(client, token, "webdirect",
+                          content="<html><head><link rel='stylesheet' href='style.css'></head><body><h1>direct</h1></body></html>")
+    # 目录共享下顺带建一个 css 资源
+    import utils.storage as storage
+    os.makedirs(os.path.join(storage.UPLOAD_DIR, "webdirect"), exist_ok=True)
+    with open(os.path.join(storage.UPLOAD_DIR, "webdirect", "style.css"), "wb") as f:
+        f.write(b"h1{color:blue}")
+    r = client.get("/share/web/" + sid)
+    assert r.status_code == 200
+    assert "direct" in r.text
+
+
+def test_share_web_resource(app_server):
+    """/share/web/{id}/{rel} 相对资源：目录型共享内的 css/图片可取。"""
+    client, _ = app_server
+    token = _login(client)
+    sid = _make_web_share(client, token, "webres")
+    import utils.storage as storage
+    os.makedirs(os.path.join(storage.UPLOAD_DIR, "webres"), exist_ok=True)
+    with open(os.path.join(storage.UPLOAD_DIR, "webres", "a.css"), "wb") as f:
+        f.write(b".x{color:red}")
+    with open(os.path.join(storage.UPLOAD_DIR, "webres", "logo.png"), "wb") as f:
+        f.write(b"pngdata")
+    css = client.get("/share/web/" + sid + "/a.css")
+    assert css.status_code == 200
+    assert css.headers.get("content-type").startswith("text/css")
+    img = client.get("/share/web/" + sid + "/logo.png")
+    assert img.status_code == 200
+    assert img.headers.get("content-type") == "image/png"
+    # 穿越守卫：../ 逃出共享目录 → 404
+    trav = client.get("/share/web/" + sid + "/..%2Fsecret.html")
+    assert trav.status_code == 404
+
+
+def test_share_web_password_gate(app_server):
+    """/share/web 直达页 + 资源端点：密码闸门同口径（access 放行 / 拒绝）。"""
+    client, _ = app_server
+    token = _login(client)
+    sid = _make_web_share(client, token, "webpwres", password="pw9")
+    # 无 access → 403
+    assert client.get("/share/web/" + sid).status_code == 403
+    assert client.get("/share/web/" + sid + "/a.css").status_code == 403
+    # 签发 access 后放行
+    chk = client.post("/api/share-check",
+                      data={"share_id": sid, "password": "pw9"}).json()
+    assert chk.get("access_token")
+    ok = client.get("/share/web/" + sid + "?access=" + chk["access_token"])
+    assert ok.status_code == 200
+    res = client.get("/share/web/" + sid + "/index.html?access=" + chk["access_token"])
+    assert res.status_code == 200
+    assert "hello" in res.text
+
+
 # ---------------- zip 打包 ----------------
 
 def test_zip_task(app_server):
@@ -251,7 +390,7 @@ def test_zip_change_invalidates_old(app_server):
     assert os.path.isfile(st2["zip_file"]), "新 zip 应存在"
 
 
-def _make_share(client, token, folder):
+def _make_share(client, token, folder, share_mode="normal"):
     r = client.post(
         "/api/share",
         data={"filepath": folder, "share_type": "folder", "days": 1},

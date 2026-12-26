@@ -24,6 +24,7 @@
 
     /* 模块级状态：当前共享 ID、可预览图片列表（灯箱切换用）、共享密码访问令牌 */
     let currentShareId = "";
+    let currentShareMode = "normal";  // 共享模式（normal/album/web）
     let imageFiles = [];
     let currentAccess = "";   // /api/share-check 校验密码后签发的短期访问令牌
 
@@ -58,17 +59,19 @@
         document.getElementById("shareFileName").innerText = result.name;
         document.getElementById("shareExpire").innerText = "⏰ 有效期至：" + result.expire;
 
-        // 首屏按共享模式区分入口（相册 / 普通文件夹 / 普通文件），图标、标题、按钮文案一致，
+        // 首屏按共享模式区分入口（相册 / 网页 / 普通文件夹 / 普通文件），图标、标题、按钮文案一致，
         // 避免相册模式复用普通"文件预览"卡片观感
         const shareMode = result.share_mode || "normal";
+        currentShareMode = shareMode;
         const isAlbum = shareMode === "album";
+        const isWeb = shareMode === "web";
         const isFolder = result.type === "folder";
         document.querySelector(".file-icon").innerText =
-            isAlbum ? "🖼️" : (isFolder ? "📁" : "📄");
+            isAlbum ? "🖼️" : (isWeb ? "🌐" : (isFolder ? "📁" : "📄"));
         document.querySelector(".text-center").innerText =
-            isAlbum ? "相册共享" : (isFolder ? "文件夹共享" : "文件共享");
+            isAlbum ? "相册共享" : (isWeb ? "网页共享" : (isFolder ? "文件夹共享" : "文件共享"));
         const verifyBtn = document.getElementById("verifyBtn");
-        if (verifyBtn) verifyBtn.innerText = isAlbum ? "进入相册" : "预览文件";
+        if (verifyBtn) verifyBtn.innerText = isAlbum ? "进入相册" : (isWeb ? "进入网页" : "预览文件");
         document.getElementById("sharePasswordStatus").innerText =
             result.has_password ? "🔒 已启用提取码" : "🔓 无需密码";
 
@@ -117,11 +120,17 @@
     };
 
     /**
-     * 拉取共享内容并按 share_mode 渲染（相册 / 普通文件夹）。
+     * 拉取共享内容并按 share_mode 渲染（相册 / 普通文件夹 / 网页）。
      * currentAccess 非空时自动附加 access 令牌（免密码验证路径）。
      * 供 verifyShare（密码验证后）与 onload 的 ?access= 免验证路径共用。
      */
     async function loadContentAndRender() {
+        // 网页模式不走 /api/share-content（树/扁平构建），直接跳转打开网页页
+        if (currentShareMode === "web") {
+            openWebPage();
+            return true;
+        }
+
         const qs = currentAccess ? "?access=" + encodeURIComponent(currentAccess) : "";
         const data = await X.getJSON("/api/share-content/" + currentShareId + qs);
         if (!data.success) {
@@ -135,6 +144,17 @@
             renderFolder(data);
         }
         return true;
+    }
+
+    /**
+     * 网页模式：验证密码后直接打开网页页（/share/web/{id}，非 iframe 预览）。
+     * 带 access 令牌时 URL 附加 ?access=xxx（免二次验证）。
+     * 页面内的相对资源（css/js/图片）由 /share/web/{id}/{rel} 端点提供。
+     */
+    function openWebPage() {
+        let url = "/share/web/" + currentShareId;
+        if (currentAccess) url += "?access=" + encodeURIComponent(currentAccess);
+        window.location.href = url;
     }
 
     /**

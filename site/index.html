@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XS File Library · 功能与使用介绍</title>
+<style>
+  :root{
+    --bg:#f6f8fc; --card:#ffffff; --ink:#1f2733; --muted:#5b6675;
+    --brand:#2563eb; --brand-soft:#eaf1ff; --line:#e6eaf1;
+    --ok:#16a34a; --warn:#d97706; --code:#0f172a;
+    --maxw:960px; --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.7; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:0 20px;}
+  a{color:var(--brand); text-decoration:none;}
+  a:hover{text-decoration:underline;}
+
+  /* 顶部 hero */
+  .hero{
+    background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 45%,#4f46e5 100%);
+    color:#fff; padding:56px 0 64px;
+  }
+  .hero h1{font-size:34px; margin:0 0 10px; letter-spacing:.5px;}
+  .hero p.sub{margin:0 0 22px; font-size:17px; color:#dbe7ff; max-width:720px;}
+  .tags{display:flex; flex-wrap:wrap; gap:8px;}
+  .tag{
+    background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.28);
+    color:#fff; padding:5px 12px; border-radius:999px; font-size:13px; font-weight:500;
+  }
+  .meta{margin-top:24px; font-size:14px; color:#cfe0ff;}
+  .meta b{color:#fff;}
+  .repo-btn{
+    display:inline-block; margin-top:18px; background:#fff; color:#1d4ed8;
+    font-weight:700; font-size:15px; padding:10px 20px; border-radius:10px;
+    box-shadow:0 2px 10px rgba(0,0,0,.22);
+  }
+  .repo-btn:hover{background:#eaf1ff; text-decoration:none;}
+
+  /* 导航 */
+  .nav{
+    position:sticky; top:0; z-index:10; background:rgba(255,255,255,.92);
+    backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+  }
+  .nav .wrap{display:flex; flex-wrap:wrap; gap:4px; padding-top:10px; padding-bottom:10px;}
+  .nav a{color:var(--muted); font-size:14px; font-weight:500; padding:6px 12px; border-radius:8px;}
+  .nav a:hover{color:var(--brand); background:var(--brand-soft); text-decoration:none;}
+
+  section{padding:44px 0;}
+  section h2{
+    font-size:24px; margin:0 0 6px; padding-bottom:10px;
+    border-bottom:2px solid var(--line); display:flex; align-items:center; gap:10px;
+  }
+  section h2 .dot{width:12px; height:12px; border-radius:50%; background:var(--brand); flex:0 0 auto;}
+  section p.lead{color:var(--muted); margin:12px 0 22px; font-size:15px;}
+
+  /* 卡片网格 */
+  .grid{display:grid; gap:16px; grid-template-columns:repeat(auto-fill,minmax(220px,1fr));}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:18px 16px; box-shadow:0 1px 2px rgba(16,24,40,.04); transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .card:hover{transform:translateY(-2px); box-shadow:0 6px 18px rgba(16,24,40,.08);}
+  .card .ico{font-size:24px; line-height:1;}
+  .card h3{font-size:16px; margin:12px 0 6px;}
+  .card p{margin:0; color:var(--muted); font-size:14px;}
+
+  /* 两栏 */
+  .cols{display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr));}
+  .panel{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:20px;
+  }
+  .panel h3{margin:0 0 12px; font-size:17px; display:flex; align-items:center; gap:8px;}
+  .panel ul{margin:0; padding-left:20px; color:var(--ink);}
+  .panel li{margin:6px 0; font-size:14.5px;}
+  .panel li::marker{color:var(--brand);}
+
+  /* 代码块 */
+  pre{
+    background:var(--code); color:#e6edf7; border-radius:10px; padding:16px 18px;
+    overflow:auto; font-size:13.5px; line-height:1.6; margin:14px 0;
+    font-family:"Cascadia Code","JetBrains Mono",Consolas,"Fira Code",monospace;
+  }
+  code{font-family:"Cascadia Code",Consolas,monospace; background:var(--brand-soft); color:#1e3a8a;
+    padding:2px 6px; border-radius:5px; font-size:.92em;}
+  pre code{background:none; color:inherit; padding:0;}
+
+  /* 表格 */
+  .tbl{width:100%; border-collapse:collapse; font-size:14px; margin:14px 0;}
+  .tbl th,.tbl td{border:1px solid var(--line); padding:9px 12px; text-align:left; vertical-align:top;}
+  .tbl th{background:var(--brand-soft); color:#1e3a8a; font-weight:600;}
+  .tbl tr:nth-child(even) td{background:#fafbfe;}
+
+  /* 步骤 */
+  .steps{counter-reset:step; margin:14px 0;}
+  .step{position:relative; padding:0 0 18px 44px;}
+  .step::before{
+    counter-increment:step; content:counter(step);
+    position:absolute; left:0; top:0; width:30px; height:30px; border-radius:50%;
+    background:var(--brand); color:#fff; font-weight:700; font-size:15px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .step h4{margin:4px 0 4px; font-size:15.5px;}
+  .step p{margin:0; color:var(--muted); font-size:14px;}
+
+  /* 提示框 */
+  .callout{
+    border-left:4px solid var(--brand); background:var(--brand-soft);
+    border-radius:8px; padding:14px 16px; margin:14px 0; font-size:14.5px;
+  }
+  .callout.warn{border-color:var(--warn); background:#fff7e8;}
+  .callout b{color:var(--ink);}
+
+  .note{color:var(--muted); font-size:13px;}
+  footer{
+    background:#0f172a; color:#94a3b8; padding:32px 0; margin-top:20px; font-size:14px;
+  }
+  footer .wrap{display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px;}
+  footer a{color:#93c5fd;}
+
+  @media (max-width:560px){
+    .hero h1{font-size:26px;}
+    section{padding:32px 0;}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>XS File Library</h1>
+    <p class="sub">基于 <b>FastAPI + 原生 JS + Bootstrap 5</b> 的轻量级个人 / 小团队文件库系统。
+      无构建工具、无前端框架、开箱即跑；用 JSON 文件做持久化，适合部署到个人网盘、NAS
+      或 Cloudflare 反代后的 VPS。静态资源本地化，离线 / 内网亦可运行。</p>
+    <div class="tags">
+      <span class="tag">FastAPI</span>
+      <span class="tag">原生 JS</span>
+      <span class="tag">Bootstrap 5</span>
+      <span class="tag">JSON 持久化</span>
+      <span class="tag">无构建</span>
+      <span class="tag">离线可部署</span>
+    </div>
+    <p class="meta">覆盖能力：文件管理 · 用户权限 · 共享 / 相册 · 访客上传 · 在线预览 ·
+      视频选集连播（DASH 分片）· 二维码分享 · 访问数据看板 · 在线自更新 · 一键安装</p>
+    <a class="repo-btn" href="https://github.com/XuczSnow/xs_file_lib" target="_blank" rel="noopener">
+      访问 GitHub 仓库&nbsp;&nbsp;→&nbsp;XuczSnow/xs_file_lib
+    </a>
+  </div>
+</header>
+
+<nav class="nav">
+  <div class="wrap">
+    <a href="#features">功能特性</a>
+    <a href="#share">共享管理</a>
+    <a href="#video">视频播放</a>
+    <a href="#install">安装使用</a>
+    <a href="#struct">目录结构</a>
+    <a href="#security">安全加固</a>
+    <a href="#update">在线更新</a>
+    <a href="#test">测试</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <section id="features">
+    <h2><span class="dot"></span>功能特性</h2>
+    <p class="lead">一条轻量技术栈覆盖个人 / 小团队文件库的常见诉求。</p>
+    <div class="grid">
+      <div class="card"><div class="ico">🗂️</div><h3>文件管理</h3><p>上传 / 下载 / 删除 / 重命名 / 建目录，可折叠文件夹树 + 文件搜索。</p></div>
+      <div class="card"><div class="ico">🔐</div><h3>用户与权限</h3><p>HMAC 签名 token 登录鉴权，基于权限项的细粒度授权，目录级权限控制。</p></div>
+      <div class="card"><div class="ico">🔗</div><h3>共享链接</h3><p>普通 / 相册两种模式，有效期 + 提取码，统一链接表（共享 + 访客上传）。</p></div>
+      <div class="card"><div class="ico">⬆️</div><h3>访客上传</h3><p>无需登录的上传链接，支持有效期 / 密码 / 指定目录。</p></div>
+      <div class="card"><div class="ico">🖼️</div><h3>在线预览</h3><p>图片灯箱（连续切换）、PDF、视频、音频、文本；共享页按模式区分入口。</p></div>
+      <div class="card"><div class="ico">🎬</div><h3>视频播放</h3><p>选集面板 + 自动连播 + 上下集，Range/206 流式，DASH fMP4 分片秒起播。</p></div>
+      <div class="card"><div class="ico">▩</div><h3>二维码分享</h3><p>链接二维码，配色 / 纠错 / 模块尺寸可配，编码完整公网 URL。</p></div>
+      <div class="card"><div class="ico">📊</div><h3>访问看板</h3><p>PV / UV / TOP IP / 按天分布 / 各链接 PV，热写内存聚合不卡请求。</p></div>
+      <div class="card"><div class="ico">🌗</div><h3>深色模式</h3><p>深色 / 浅色切换 + 移动端适配，静态资源本地化离线可部署。</p></div>
+    </div>
+  </section>
+
+  <section id="share">
+    <h2><span class="dot"></span>多模式共享管理</h2>
+    <p class="lead">管理页创建共享链接时可选三种模式（<code>share_mode</code>）：普通文件模式、相册模式与网页共享模式，落地页入口随之区分。</p>
+    <div class="cols">
+      <div class="panel">
+        <h3>📄 文件模式（normal，默认）</h3>
+        <ul>
+          <li>普通文件夹 / 单文件共享：验证后列出文件树（可折叠），逐文件预览 / 下载</li>
+          <li>单文件共享：类型图标 + 文件名可点击预览（视频进播放页、图片进灯箱）+ 下载按钮</li>
+          <li>支持提取码（密码闸门）+ 有效期，过期自动失效</li>
+          <li>文件夹共享可一键 zip 打包下载（zip 任务后台轮询）</li>
+          <li><b>单文件共享固定为文件模式</b>（后端强制：相册依赖目录树，单文件无此结构）</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>🖼️ 相册模式（album）</h3>
+        <ul>
+          <li>面向图片 / 视频的沉浸式浏览：封面轮播横幅 + 照片 / 视频分区网格</li>
+          <li>组合筛选：类型（全部 / 照片 / 视频）× 目录（含子目录）</li>
+          <li>图片点开放灯箱（连续切换），视频点开进播放页（选集 / DASH / 连播）</li>
+          <li>首屏入口按模式区分：相册模式显示 <code>🖼️ 相册共享 + [进入相册]</code>，普通模式显示 <code>预览文件</code></li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>🌐 网页共享模式（web）</h3>
+        <ul>
+          <li>验证密码后直接返回网页文件（单文件）或目录下的 <code>index.html</code>（目录）</li>
+          <li>落地页内以 iframe 嵌入，保持原站点的相对资源路径不变</li>
+          <li>支持提取码 + 有效期，密码验证后签发短期 access 令牌用于 iframe URL</li>
+          <li>无 <code>index.html</code> 的目录返回 404 提示</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <b>共同机制</b>：三种模式共用同一套安全闸门——密码共享校验后签发<b>短期 access 令牌</b>
+      （绑定 share_id、默认 1h 可配），后续内容 / 下载 / 视频流免重复验密码；
+      统一链接表（共享 + 访客上传）在管理页集中管理，二维码 / 有效期 / 删除都在此。
+    </div>
+  </section>
+
+  <section id="video">
+    <h2><span class="dot"></span>视频播放与格式</h2>
+    <p class="lead">共享页的视频播放页（<code>/share/video/…</code>）支持渐进式与 DASH 分段两条链路。</p>
+    <div class="cols">
+      <div class="panel">
+        <h3>📡 渐进式流（默认 / 回退）</h3>
+        <ul>
+          <li>Range / 206 流式，同步执行 + 4MB 分块，慢客户端不阻塞事件循环</li>
+          <li><code>Content-Type</code> 按扩展名推断，<code>ETag</code> + Cache-Control（公开流边缘缓存、密码流 no-store）</li>
+          <li>选集面板 + 自动连播 + 上一 / 下一集；"全屏"为页面内占满</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>🧩 DASH 分段（fMP4）</h3>
+        <ul>
+          <li>ffmpeg <code>-c:v copy -f dash -single_file</code> 惰性切片，缓存 <code>cache/dash</code></li>
+          <li>设置 <code>dash_auto_slice</code> 控制"是否自动切"，离线 <code>make_dash.py</code> 预切产物在开关关闭时仍会复用</li>
+          <li>HEVC 源自动补全 MPD 的 <code>codecs</code> 串，规避浏览器 MSE 能力门"有声无画"</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>🎞 转码格式（H.264 / HEVC / AV1 / VP9）</h3>
+        <ul>
+          <li><code>tools/transcode.py</code> 默认输出到 <code>cache/video</code>（按 uploads 相对结构，不污染共享目录树）</li>
+          <li>播放页"格式"下拉按 <code>/api/video-transcodes</code> 动态查该视频实际产物，无产物仅显示"自动"</li>
+          <li>选中格式后走 <code>/api/video-stream-fmt</code> 取对应转码文件流</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout">
+      <b>浏览器兼容性提示</b>：HEVC / AV1 的 DASH 播放依赖浏览器 MediaSource 支持。
+      若目标访客设备解码能力不足，建议生成 <b>H.264</b> 转码档作为通用兜底。
+    </div>
+  </section>
+
+  <section id="install">
+    <h2><span class="dot"></span>安装与使用</h2>
+    <p class="lead">前置依赖（Python ≥ 3.10 / ffmpeg / git，可选 uv / NSSM）仅检测不代装；<code>install.py</code> 负责建 venv、装依赖、生成启动器、装服务。</p>
+
+    <div class="callout warn">
+      <b>默认账号</b> <code>admin / admin123</code>（首次启动生成，<b>请立即在"用户管理"改密</b>）。
+    </div>
+
+    <h3 style="margin:18px 0 4px; font-size:17px;">① 一键安装（推荐）</h3>
+    <pre><code>python install.py                 # 检测依赖 → .venv → 装依赖 → 建目录 → 生成 run.bat/run.sh
+python install.py --ipv6          # 额外：IPv4+IPv6 双栈监听（serve.py，同端口）
+python install.py --service       # 额外：装系统服务（Windows 需管理员 + NSSM；Linux systemd）
+python install.py --uninstall     # 仅卸载服务，不删业务数据</code></pre>
+
+    <h3 style="margin:18px 0 4px; font-size:17px;">② 手动启动（备选）</h3>
+    <pre><code>python -m venv .venv
+pip install -r requirements.txt
+uvicorn main:app --reload              # 开发（热重载）
+uvicorn main:app --host 0.0.0.0 --port 8000   # 生产</code></pre>
+    <p class="note">首次启动自动创建 <code>uploads/ config/ data/ cache/</code> 及默认配置 / 账号 / 密钥，无需手动建目录。</p>
+
+    <h3 style="margin:22px 0 4px; font-size:17px;">③ 上线前建议在设置页核对</h3>
+    <table class="tbl">
+      <tr><th>配置项</th><th>说明</th></tr>
+      <tr><td><code>public_base_url</code></td><td>公网访问地址（二维码编码完整 URL 用，留空按请求头推断）</td></tr>
+      <tr><td><code>cache_max_gb</code></td><td>zip 缓存上限，默认 10G</td></tr>
+      <tr><td><code>upload_max_mb</code> / <code>upload_extensions</code></td><td>单文件上限（默认 100MB）+ 扩展名白名单</td></tr>
+      <tr><td><code>thumb_size_list</code> / <code>thumb_size_preview</code></td><td>缩略图尺寸（WebP 优先）</td></tr>
+      <tr><td><code>qr_style</code></td><td>二维码配色 / 纠错 / 模块尺寸 / 边距</td></tr>
+      <tr><td><code>restart_command</code></td><td>系统更新卡片的重启命令，<code>install.py --service</code> 按安装类型自动预填</td></tr>
+    </table>
+
+    <div class="callout">
+      <b>日常使用</b>：管理页 <code>/</code>（登录后可管文件 / 用户 / 共享 / 上传链接 / 设置 / 看板）；
+      对外发 <code>/share/{id}</code> 共享链接；访客用 <code>/upload</code> 上传链接；
+      媒体 / 缩略图 / 共享页保持公开访问，管理 / 数据接口走 token 鉴权。
+    </div>
+  </section>
+
+  <section id="struct">
+    <h2><span class="dot"></span>目录结构（职责三分）</h2>
+    <p class="lead">按"删了会丢资产 / 可自动重建 / 人手改"三类划分数据落点。</p>
+    <pre><code>xs_file_lib/
+├── main.py                入口：挂载静态、注册路由、鉴权中间件、CORS
+├── serve.py               IPv4+IPv6 双栈启动器（--ipv6 用）
+├── install.py             一键安装 / 卸载 / 装服务（跨平台，幂等）
+├── routers/               按功能场景拆分的路由
+│   ├── auth / users / files / media / settings
+│   ├── shares（共享 CRUD + 落地页 + 二维码）
+│   ├── share_media（内容 / 下载 / 密码校验 / 视频流 / DASH / 转码端点）
+│   ├── share_log（访问信息 / 日志 / 看板）
+│   ├── upload_links（访客上传） · zip_tasks（文件夹打包）
+│   └── system（在线更新 + 健康检查 /api/health）
+├── utils/                 storage / security / share / ziptask / filetree
+│                          / dashtask（DASH 分片缓存）/ updater（在线自更新）/ hotstore
+├── tools/                 make_dash.py · transcode.py · faststart_check.py（离线工具）
+├── static/                index · share · share_video · upload + css/js/vendor（本地化）
+├── config/                ① 人手可改：config.json · folder_permissions.json
+├── data/                  ② 程序写入业务数据（备份必保）：users.json · links.json · secret.key · update_log.json
+├── cache/                 ③ 可再生产缓存（删了自动重建）：thumbs/ zips/ dash/ video/
+└── uploads/               ④ 用户文件
+                          · 测试在 tests/（pytest 回归套件，conftest 全隔离到临时目录）</code></pre>
+    <p class="note">旧布局（业务数据在 <code>config/</code>、缩略图在 <code>.thumbs/</code>）启动时会一次性幂等迁移到新位置。</p>
+  </section>
+
+  <section id="security">
+    <h2><span class="dot"></span>安全加固</h2>
+    <table class="tbl">
+      <tr><th>项</th><th>说明</th></tr>
+      <tr><td>路径穿越防护</td><td><code>safe_join</code> 守卫全部文件接口（下载 / 删除 / 上传 / 改名 / 建目录 / 共享 / 视频流 / 缩略图）；上传文件名取 basename</td></tr>
+      <tr><td>登录限流</td><td>按 IP 连续 5 次失败冷却 300s</td></tr>
+      <tr><td>管理 API 鉴权</td><td>HMAC-SHA256 签名 token（<code>Authorization: Bearer</code> 或 <code>?token=</code>），保护管理 / 数据类接口；公开分享 / 上传 / 媒体保持开放</td></tr>
+      <tr><td>会话密钥</td><td>首次启动随机生成 32 字节落 <code>data/secret.key</code>（不随代码分发），env <code>XS_TOKEN_SECRET</code> 可覆盖</td></tr>
+      <tr><td>密码哈希</td><td>bcrypt（随机盐），存量 SHA-256 在下次登录时透明升级</td></tr>
+      <tr><td>共享密码 + 过期</td><td>内容 / 下载 / 视频流全部补齐密码闸门与过期校验；校验后签发<b>短期 access 令牌</b>，后续免重复验证</td></tr>
+      <tr><td>上传限制</td><td>单文件 100MB 上限（可配）+ 扩展名白名单，超限 / 非白名单即时拒绝并清理残留</td></tr>
+      <tr><td>跨源播放</td><td>全局 CORSMiddleware（暴露 Range/ETag 等），支撑"资源访问地址"跨源 DASH 拉流</td></tr>
+    </table>
+  </section>
+
+  <section id="update">
+    <h2><span class="dot"></span>在线自更新</h2>
+    <p class="lead">设置页"系统更新"卡片（管理员 <code>user_manage</code> 专属），基于 git 拉取 <code>origin/main</code>。</p>
+    <div class="cols">
+      <div class="panel">
+        <h3>能力</h3>
+        <ul>
+          <li><b>检查</b>：fetch + 比较 HEAD，列出落后提交与脏文件（只读）</li>
+          <li><b>更新</b>：<code>merge --ff-only</code> + requirements 变化才 pip + 冒烟自检，失败自动回滚</li>
+          <li><b>回滚</b>：24h 窗口内一键回到上次更新前</li>
+          <li><b>立即重启</b>：按 <code>restart_command</code> 调度 detached 重启</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>设计要点</h3>
+        <ul>
+          <li>public 仓库匿名 HTTPS，无 token 配置面；脏工作区拒绝更新防误伤</li>
+          <li><code>git -c safe.directory=*</code> 每次调用，任何服务身份都不报 dubious ownership</li>
+          <li>全程写 <code>data/update_log.json</code> 留痕（含重启次数折叠）</li>
+          <li>健康检查 <code>GET /api/health</code>（公开）：<code>{ok, version, ts}</code> 供探活 / NSSM 守护</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="test">
+    <h2><span class="dot"></span>测试</h2>
+    <p class="lead">回归套件在 <code>tests/</code>，全部跑在 <code>conftest.py</code> 的隔离临时目录，不污染真实部署数据。</p>
+    <pre><code>python -m pytest tests/ -q</code></pre>
+    <p class="note">覆盖：登录鉴权、路径穿越、上传白名单、二维码、密码共享闸门、zip 打包、访问看板、
+      限流、目录迁移、热写聚合、DASH 指纹 / 开关 / CORS、转码端点、在线更新 / 健康检查等 45+ 用例。</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>XS File Library · 个人 / 小团队轻量文件库</div>
+    <div>FastAPI · 原生 JS · Bootstrap 5 · JSON 持久化</div>
+  </div>
+</footer>
+
+</body>
+</html>

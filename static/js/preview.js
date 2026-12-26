@@ -76,6 +76,16 @@
                         </a>
                     </div>
                 </div>`;
+        } else if (ext === "html" || ext === "htm") {
+            // HTML 网页：弹窗内 iframe 渲染（与 PDF 同款"内嵌查看"方式，
+            // 用户停留在预览弹窗，不在新标签页直接打开）+ 底部下载按钮
+            preview.innerHTML = `
+                <iframe src="${url}" width="100%" height="700" style="border:0;border-radius:8px;background:#fff;"></iframe>
+                <div class="mt-3">
+                    <a href="${url}" class="btn btn-primary" target="_blank">
+                        下载文件
+                    </a>
+                </div>`;
         } else if (ext === "pdf") {
             // PDF 用 <iframe> 内嵌浏览器原生查看器
             preview.innerHTML =

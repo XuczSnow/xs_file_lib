@@ -1,4 +1,4 @@
-"""共享媒体访问：共享内容（树/扁平）、单文件与文件夹下载、密码校验、视频流。
+"""共享媒体访问：共享内容（树/扁平）、单文件与文件夹下载、密码校验、视频流、网页共享。
 
 从原 routers/shares.py 拆出（A2），路由路径与前端调用保持不变；
 共享 helper（find_share / share_unlocked / video_content_type）位于
@@ -78,6 +78,9 @@ def share_content(share_id: str, password: str = "", access: str = ""):
         "tree": tree,
         "files": all_files,
     }
+
+
+# ---------------------------------------------------------------------------
 
 
 @router.get("/api/share-folder-download/{share_id}/{filename:path}")
@@ -589,3 +592,150 @@ def share_video_dash_media(share_id: str, filename: str, segment: str,
             headers={**head, "Content-Range": f"bytes {start}-{end}/{size}",
                      "Content-Length": str(length)})
     return FileResponse(seg, media_type="video/mp4", headers=head)
+
+
+# ---------------------------------------------------------------------------
+# 网页共享模式（share_mode == "web"）：验证密码后直接返回网页文件
+# （单文件共享返回该文件，目录共享返回目录下 index.html 或目录列表）。
+# ---------------------------------------------------------------------------
+
+# 网页/文本类扩展名 → Content-Type
+_WEB_CONTENT_TYPES = {
+    "html": "text/html", "htm": "text/html",
+    "css": "text/css",
+    "js": "application/javascript",
+    "json": "application/json",
+    "xml": "application/xml",
+    "txt": "text/plain",
+}
+
+
+def _web_content_type(filename: str) -> str:
+    ext = os.path.splitext(filename)[1].lstrip(".").lower()
+    return _WEB_CONTENT_TYPES.get(ext, "text/html")
+
+
+@router.get("/api/share-web/{share_id}")
+def share_web(share_id: str, password: str = "", access: str = ""):
+    """网页共享端点：验证密码/令牌后返回网页内容。
+
+    - 单文件共享：直接返回该文件（须为网页/文本类扩展名）。
+    - 目录共享：返回目录下的 index.html；不存在则返回 404。
+    密码闸门与过期校验与 /api/share-content 一致。
+    """
+    share = share_util.find_share(share_id)
+    if share is None:
+        return JSONResponse({"success": False, "message": "共享不存在"}, status_code=404)
+
+    if not share_util.share_unlocked(share, share_id, password, access):
+        return JSONResponse({"success": False, "message": "密码错误"}, status_code=403)
+
+    expire_time = datetime.strptime(share["expire"], "%Y-%m-%d %H:%M:%S")
+    if datetime.now() > expire_time:
+        return JSONResponse({"success": False, "message": "共享已过期"}, status_code=410)
+
+    base = os.path.abspath(storage.UPLOAD_DIR)
+    target = security.safe_join(base, share.get("path") or "")
+    if target is None:
+        return JSONResponse({"success": False, "message": "路径非法"}, status_code=404)
+
+    if share["type"] == "file":
+        # 单文件：直接返回该文件
+        if not os.path.isfile(target):
+            return JSONResponse({"success": False, "message": "文件不存在"}, status_code=404)
+        media_type = _web_content_type(target)
+        return FileResponse(target, media_type=media_type,
+                            headers={"Cache-Control": "no-store"})
+
+    # 目录：找 index.html
+    if not os.path.isdir(target):
+        return JSONResponse({"success": False, "message": "目录不存在"}, status_code=404)
+    index_path = os.path.join(target, "index.html")
+    if not os.path.isfile(index_path):
+        return JSONResponse({"success": False, "message": "该目录下未找到 index.html"}, status_code=404)
+    return FileResponse(index_path, media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/share/web/{share_id}")
+def share_web_page(share_id: str, password: str = "", access: str = ""):
+    """网页共享直达页：验证密码/令牌后直接打开页面（非 iframe 预览）。
+
+    - 单文件共享：返回该文件（HTML/文本/网页类）；
+    - 目录共享：返回目录下的 index.html。
+    成功后浏览器直接渲染该页面（地址栏为 /share/web/{id}），
+    页面内的相对资源（css/js/图片）由 /share/web/{id}/{rel} 端点提供。
+    密码/过期闸门与 /api/share-web 一致。
+    """
+    share = share_util.find_share(share_id)
+    if share is None:
+        return JSONResponse({"success": False, "message": "共享不存在"}, status_code=404)
+    if not share_util.share_unlocked(share, share_id, password, access):
+        return JSONResponse({"success": False, "message": "密码错误"}, status_code=403)
+    expire_time = datetime.strptime(share["expire"], "%Y-%m-%d %H:%M:%S")
+    if datetime.now() > expire_time:
+        return JSONResponse({"success": False, "message": "共享已过期"}, status_code=410)
+
+    base = os.path.abspath(storage.UPLOAD_DIR)
+    target = security.safe_join(base, share.get("path") or "")
+    if target is None:
+        return JSONResponse({"success": False, "message": "路径非法"}, status_code=404)
+
+    if share["type"] == "file":
+        if not os.path.isfile(target):
+            return JSONResponse({"success": False, "message": "文件不存在"}, status_code=404)
+        return FileResponse(target, media_type=_web_content_type(target),
+                            headers={"Cache-Control": "no-store"})
+
+    if not os.path.isdir(target):
+        return JSONResponse({"success": False, "message": "目录不存在"}, status_code=404)
+    index_path = os.path.join(target, "index.html")
+    if not os.path.isfile(index_path):
+        return JSONResponse({"success": False, "message": "该目录下未找到 index.html"}, status_code=404)
+    return FileResponse(index_path, media_type="text/html",
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.get("/share/web/{share_id}/{rel:path}")
+def share_web_resource(share_id: str, rel: str, password: str = "", access: str = ""):
+    """网页共享目录内的相对资源（css/js/图片等）：验证后直接服务文件。
+
+    供 /share/web/{id} 直达页内引用的相对资源使用。rel 为共享目录下的
+    相对路径，用两级 safe_join 防穿越；仅当共享为目录型时有效。
+    密码/过期闸门与 /share/web/{id} 一致（带 access 令牌时放行）。
+    """
+    share = share_util.find_share(share_id)
+    if share is None:
+        return JSONResponse({"success": False, "message": "共享不存在"}, status_code=404)
+    if not share_util.share_unlocked(share, share_id, password, access):
+        return JSONResponse({"success": False, "message": "密码错误"}, status_code=403)
+    expire_time = datetime.strptime(share["expire"], "%Y-%m-%d %H:%M:%S")
+    if datetime.now() > expire_time:
+        return JSONResponse({"success": False, "message": "共享已过期"}, status_code=410)
+
+    if share.get("type") != "folder":
+        return JSONResponse({"success": False, "message": "单文件共享无相对资源"}, status_code=404)
+
+    base = os.path.abspath(storage.UPLOAD_DIR)
+    share_dir = security.safe_join(base, share.get("path") or "")
+    if share_dir is None:
+        return JSONResponse({"success": False, "message": "路径非法"}, status_code=404)
+    target = security.safe_join(share_dir, rel)
+    if target is None or not os.path.isfile(target):
+        return JSONResponse({"success": False, "message": "资源不存在"}, status_code=404)
+
+    media_type = _web_content_type(target)
+    # 图片类用正确 Content-Type（_web_content_type 未覆盖图片扩展名）
+    ext = os.path.splitext(target)[1].lstrip(".").lower()
+    _img_types = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+                  "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp",
+                  "svg": "image/svg+xml", "ico": "image/x-icon"}
+    if ext in _img_types:
+        media_type = _img_types[ext]
+    headers = {"Cache-Control": "no-store"}
+    if access or password:
+        # 密码共享带令牌时不缓存（与视频流缓存策略一致）
+        headers["Cache-Control"] = "no-store"
+    else:
+        headers["Cache-Control"] = "public, s-maxage=3600, max-age=3600"
+    return FileResponse(target, media_type=media_type, headers=headers)

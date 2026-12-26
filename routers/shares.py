@@ -39,7 +39,7 @@ def create_share(
     password: str = Form("")
 ):
     # 单文件共享不支持相册模式（相册依赖目录树/多文件，file 型无此结构）→ 强制 normal
-    if share_type == "file":
+    if share_type == "file" and share_mode == "album":
         share_mode = "normal"
     share_id = str(uuid.uuid4())[:8]
     expire_time = datetime.now() + timedelta(days=days)

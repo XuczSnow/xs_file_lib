@@ -511,7 +511,9 @@
             albumOpt.disabled = (type === "file");
             albumOpt.textContent = (type === "file") ? "相册模式（仅文件夹）" : "相册模式";
         }
-        modeSel.value = (type === "file") ? "normal" : (shareDefaults.mode || "normal");
+        // 单文件共享时若默认值仍是相册，回退到普通（web 模式对单文件有效，可保留）
+        const defaultMode = shareDefaults.mode || "normal";
+        modeSel.value = (type === "file" && defaultMode === "album") ? "normal" : defaultMode;
         new bootstrap.Modal(document.getElementById("shareModal")).show();
     };
 
@@ -593,7 +595,7 @@
                             ? `<span class="share-meta">📤 已传 ${link.upload_count || 0}</span>`
                             : `<span class="share-meta">👀 查看 ${link.view_count || 0}</span>`}
                         <span class="share-meta">🔒 ${link.password ? "已设置密码" : "无需密码"}</span>
-                        ${!isUpload ? `<span class="share-meta">Ⓜ️ ${esc(link.share_mode || "normal")}</span>` : ""}
+                        ${!isUpload ? `<span class="share-meta">Ⓜ️ ${({ normal: "普通", album: "相册", web: "网页" }[esc(link.share_mode)] || esc(link.share_mode || "normal"))}</span>` : ""}
                     </div>
                     <div class="share-actions">
                         <button class="btn btn-primary btn-sm"
